@@ -42,7 +42,7 @@ Alembic creates the schema on startup. The image includes the fixture CSV and PD
 
 ## 1. Search properties
 
-Open Streamlit at `http://127.0.0.1:38501` and select the local Qwen model. Ask “List available Selangor property IDs costing RM350000 or less.” The bundled catalog returns P014. P018 is reserved and stays outside this search. The catalog API is also available at `http://127.0.0.1:38000/docs`.
+Open Streamlit at `http://127.0.0.1:38501`. A fresh demo uses local Qwen by default. The provider is an administrator setting. The customer-facing Gemini toggle grants consent to cloud processing when Gemini is active. Leave it off for the local demo. Ask “List available Selangor property IDs costing RM350000 or less.” The bundled catalog returns P014. P018 is reserved and stays outside this search. The catalog API is also available at `http://127.0.0.1:38000/docs`.
 
 ## 2. Ask a document-grounded question
 
