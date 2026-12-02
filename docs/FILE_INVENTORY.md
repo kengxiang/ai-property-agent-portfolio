@@ -1,6 +1,6 @@
 # Public snapshot file inventory
 
-This candidate contains 134 files. The inventory includes application modules, Compose setup, migrations, tests, synthetic fixtures, benchmark aggregates, English docs and genuine sanitized screenshots.
+This candidate contains 146 files. The inventory includes application modules, Compose setup, migrations, tests, synthetic fixtures, benchmark aggregates, English docs, genuine sanitized screenshots, and the optional P6 staff email workflow.
 
 Excluded materials include development Git history, internal handoff files, private environment configuration, real customer records, backup exports, raw evaluation runs, operational logs, cache files and model weights. The owner approved public portfolio publication without an open-source license.
 
@@ -24,6 +24,7 @@ assets/lead-management.webp
 assets/property-search.webp
 assets/rag-citations.webp
 assets/staff-dashboard.webp
+automation/email_worker.py
 automation/n8n_workflows/SETUP.md
 automation/n8n_workflows/lead_created_follow_up.json
 automation/outbox_worker.py
@@ -31,6 +32,7 @@ backend/create_sandbox_admin.py
 backend/database/__init__.py
 backend/database/admin_models.py
 backend/database/connection.py
+backend/database/email_notifications.py
 backend/database/lead_models.py
 backend/database/lead_operations_models.py
 backend/database/model_settings.py
@@ -50,6 +52,7 @@ backend/services/model_settings.py
 backend/services/postgres_property_service.py
 backend/services/property_service.py
 backend/services/repository_factory.py
+compose.gmail-test.yaml
 compose.yaml
 data/sample_documents/P001_brochure.pdf
 data/sample_documents/P001_house_rules.pdf
@@ -61,14 +64,18 @@ data/sample_documents/manifest.json
 data/synthetic_properties.csv
 docker/ADMIN_INGESTION.md
 docker/postgres/01-vector.sql
+docker/postgres/email-worker-grants.sql
 docs/ARCHITECTURE.md
 docs/DEMO.md
+docs/EMAIL_DEMO.md
 docs/FILE_INVENTORY.md
 docs/IMPLEMENTATION_STATUS.md
 docs/LICENSE_REVIEW.md
 docs/MODEL_SETTINGS.md
 docs/STAFF.md
 docs/TECHNICAL_DECISIONS.md
+docs/assets/p605-email-overview.png
+docs/assets/p605-email-unknown.png
 evaluation/MODEL_COMPARISON.md
 evaluation/REPORT.md
 evaluation/checkpoint.py
@@ -94,6 +101,7 @@ migrations/versions/b6f5d72ac119_add_model_settings.py
 migrations/versions/b8c2d1e4f607_add_outbox_delivery_leases.py
 migrations/versions/c31e24b905af_add_follow_up_tasks.py
 migrations/versions/d6714034f15a_add_admin_ingestion.py
+migrations/versions/e14d98d92b61_add_email_notifications.py
 migrations/versions/f42a981bc014_add_task_update_actor.py
 migrations/versions/p20261123_leads_create.py
 pytest.ini
@@ -115,6 +123,8 @@ tests/test_agent_tools.py
 tests/test_cloud_provider.py
 tests/test_compose_integration.py
 tests/test_database_connection.py
+tests/test_email_smtp_recovery.py
+tests/test_email_worker.py
 tests/test_evaluation.py
 tests/test_evaluation_checkpoint.py
 tests/test_follow_up_postgres.py
@@ -123,6 +133,7 @@ tests/test_frontend_enquiry.py
 tests/test_frontend_staff.py
 tests/test_gemini_evaluation.py
 tests/test_gemini_rate_limit.py
+tests/test_gmail_smtp.py
 tests/test_leads_confirm.py
 tests/test_leads_confirm_postgres.py
 tests/test_leads_postgres.py
@@ -138,5 +149,6 @@ tests/test_property_schema.py
 tests/test_rag_ingestion.py
 tests/test_rag_retrieval.py
 tests/test_staff_dashboard.py
+tests/test_staff_email_monitoring.py
 tests/test_staff_monitoring.py
 ```

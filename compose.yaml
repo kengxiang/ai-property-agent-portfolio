@@ -47,6 +47,7 @@ services:
     environment:
       <<: *app-environment
       PROPERTY_BACKEND: postgres
+      EMAIL_NOTIFICATIONS_ENABLED: ${EMAIL_NOTIFICATIONS_ENABLED:-0}
       ADMIN_INGESTION_ENABLED: ${ADMIN_INGESTION_ENABLED:-0}
       ADMIN_SANDBOX_PROJECT: ${COMPOSE_PROJECT_NAME}
       RAG_BACKEND: postgres
@@ -123,6 +124,35 @@ services:
       n8n:
         condition: service_healthy
     restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    profiles: ["email"]
+    ports:
+      - "127.0.0.1:${COMPOSE_MAILPIT_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  email-worker:
+    <<: *app-image
+    profiles: ["email"]
+    environment:
+      EMAIL_NOTIFICATIONS_ENABLED: ${EMAIL_NOTIFICATIONS_ENABLED:-0}
+      EMAIL_ACTIVATION_UTC: ${EMAIL_ACTIVATION_UTC:-}
+      EMAIL_SENDER: ${EMAIL_SENDER:-}
+      EMAIL_RECIPIENT: ${EMAIL_RECIPIENT:-}
+      EMAIL_DATABASE_URL: ${EMAIL_DATABASE_URL:-}
+    command: ["python", "-m", "automation.email_worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+    restart: "on-failure:3"
 
 volumes:
   postgres_data:

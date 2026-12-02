@@ -1,0 +1,22 @@
+# Optional overlay for a single authorized Gmail test. The base file uses Mailpit.
+services:
+  email-worker:
+    profiles: !override ["gmail-test"]
+    user: "${GMAIL_LOCAL_UID:?Set the local UID}:${GMAIL_LOCAL_GID:?Set the local GID}"
+    environment:
+      EMAIL_SMTP_MODE: gmail-test
+      EMAIL_GMAIL_LIVE_TEST: ${EMAIL_GMAIL_LIVE_TEST:-0}
+      EMAIL_GMAIL_TEST_ALLOWLIST: ${EMAIL_GMAIL_TEST_ALLOWLIST:-}
+      EMAIL_GMAIL_TEST_EVENT_ID: ${EMAIL_GMAIL_TEST_EVENT_ID:-}
+      EMAIL_GMAIL_APP_PASSWORD_FILE: /run/secrets/gmail_test_app_password
+    command: ["python", "-m", "automation.email_worker", "--once"]
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    secrets:
+      - gmail_test_app_password
+
+secrets:
+  gmail_test_app_password:
+    file: ${GMAIL_APP_PASSWORD_HOST_FILE:?Set the path to the private Gmail test password file}

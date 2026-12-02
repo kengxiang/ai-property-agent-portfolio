@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from backend.database.connection import get_database_url
 from backend.database.models import Base
 from backend.database.model_settings import ModelSetting  # Register model settings.
+from backend.database import email_notifications  # Register staff mail notifications.
 from backend.database import admin_models  # Register administration tables.
 from backend.database.lead_models import LeadRecord  # Register leads table for Alembic
 from backend.database.lead_operations_models import (

@@ -15,6 +15,65 @@ FOLLOW_UP_STATUS = {
 }
 
 
+EMAIL_STATUS = {
+    "PENDING": "Pending", "CLAIMED": "Claimed", "SENDING": "Sending",
+    "ACCEPTED": "SMTP accepted", "RETRY": "Retrying", "FAILED": "Failed",
+    "UNKNOWN": "Unknown — verify manually",
+}
+
+
+def show_email_monitoring(call):
+    st.subheader("Email Notifications")
+    metrics = call("GET", "/staff/email-notifications/overview")
+    if metrics is None:
+        return
+    if not metrics["email_automation_enabled"]:
+        st.info("Email automation is disabled in the configured environment. Existing records remain visible.")
+    counts = metrics["status_counts"]
+    rate = metrics["smtp_acceptance_rate"]
+    latency = metrics["average_notification_latency_seconds"]
+    st.caption("Metrics include all persisted notifications. Status filters affect the list only.")
+    for group in (
+        (("Total notifications", metrics["total"]), ("Accepted notifications", counts["ACCEPTED"]),
+         ("Pending notifications", counts["PENDING"]),
+         ("Processing notifications", counts["CLAIMED"] + counts["SENDING"])),
+        (("Retrying notifications", counts["RETRY"]), ("Failed notifications", counts["FAILED"]),
+         ("Unknown notifications", counts["UNKNOWN"]),
+         ("SMTP acceptance rate", f"{rate:.1%}" if rate is not None else "N/A")),
+    ):
+        for column, (label, value) in zip(st.columns(4), group):
+            column.metric(label, value)
+    st.metric("Average notification latency", f"{latency:.2f} s" if latency is not None else "N/A")
+    st.caption("SMTP acceptance rate = accepted ÷ (accepted + failed). Unresolved and unknown outcomes are excluded. "
+               "Latency is the mean time from record creation to SMTP acceptance for accepted records only. "
+               "SMTP acceptance does not establish inbox delivery.")
+    if counts["UNKNOWN"]:
+        st.warning("Unknown SMTP outcomes require manual verification.")
+    status = st.selectbox("Notification status", ["All", *EMAIL_STATUS],
+                          format_func=lambda value: EMAIL_STATUS.get(value, value))
+    page = st.number_input("Page", min_value=1, max_value=4001, step=1, key=f"staff_email_page_{status}")
+    params = {"limit": 25, "offset": (page - 1) * 25}
+    if status != "All":
+        params["status"] = status
+    rows = call("GET", "/staff/email-notifications", params=params)
+    if rows is None:
+        return
+    if not rows:
+        st.info("No email notification records match this page and filter.")
+        return
+    st.dataframe([{
+        "Notification ID": row["notification_id"], "Event ID": row["event_id"],
+        "Lead ID": row["lead_id"], "Follow-up task ID": row["task_id"],
+        "Email status": EMAIL_STATUS[row["status"]], "Attempts": row["attempts"],
+        "Created": row["created_at"], "SMTP accepted": row["accepted_at"],
+        "Next retry": row["next_attempt_at"], "Error": row["error_summary"],
+    } for row in rows], hide_index=True)
+    selected = st.selectbox("Inspect notification", [row["notification_id"] for row in rows], index=None)
+    if selected:
+        row = next(row for row in rows if row["notification_id"] == selected)
+        show_details({**row, "status": EMAIL_STATUS[row["status"]]})
+
+
 def show_details(data):
     for key, value in data.items():
         st.text(f"{key.replace('_', ' ').title()}: {value if value is not None else '—'}")
@@ -65,7 +124,10 @@ def render_staff(request, http_error):
             state.pop("staff_token", None)
             st.rerun()
 
-    section = st.radio("Section", ["Overview", "Leads", "Follow-up tasks", "Automation"], horizontal=True)
+    section = st.radio("Section", ["Overview", "Leads", "Follow-up tasks", "Automation", "Email Notifications"], horizontal=True)
+    if section == "Email Notifications":
+        show_email_monitoring(call)
+        return
     if section == "Overview":
         metrics = call("GET", "/staff/overview")
         if metrics is None:
@@ -104,6 +166,16 @@ def render_staff(request, http_error):
         event_id = st.selectbox("Investigate event", [row["event_id"] for row in rows], index=None)
         if event_id and (details := call("GET", f"/staff/events/{event_id}")):
             show_event(details)
+            if st.button("Check related email", key=f"staff_email_event_{event_id}"):
+                related = call("GET", f"/staff/events/{event_id}/email-notification")
+                if related is not None:
+                    record = related["notification"]
+                    if record:
+                        st.text(f"Email status: {EMAIL_STATUS[record['status']]}")
+                    elif not related["email_automation_enabled"]:
+                        st.info("Email automation is disabled in the configured environment. No notification exists.")
+                    else:
+                        st.info("No email notification record exists for this event.")
         return
     if section == "Leads":
         st.dataframe([{**row, "follow_up_status": FOLLOW_UP_STATUS[row["follow_up_status"]]} for row in rows],

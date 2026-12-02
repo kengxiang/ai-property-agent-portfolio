@@ -14,3 +14,5 @@ These eight screenshots were captured in Chromium from the running isolated Comp
 | [Admin model settings](admin-model-settings.webp) | Qwen as the configured and active provider |
 
 No demo video is included. [Run the demo](../docs/DEMO.md)
+
+Phase 6 also includes a [synthetic email monitoring overview](../docs/assets/p605-email-overview.png) and [UNKNOWN notification detail](../docs/assets/p605-email-unknown.png). These captures use seeded synthetic states.

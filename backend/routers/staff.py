@@ -1,5 +1,6 @@
 """Authenticated operations for lead and follow-up management."""
 
+import os
 import re
 from typing import Annotated, Literal
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
+from backend.database.email_notifications import EmailNotification as Email
 from backend.database.lead_models import LeadRecord
 from backend.database.lead_operations_models import FollowUpTaskRecord, OutboxEventRecord
 from backend.routers.admin import Credentials, Engine, bearer, database_call
@@ -263,3 +265,110 @@ def events(engine: Engine, user: Identity, limit: Limit = 25, offset: Offset = 0
 @router.get("/events/{event_id}")
 def event(event_id: str, engine: Engine, user: Identity):
     return database_call(event_details, engine, event_id)
+
+
+EmailStatus = Literal["PENDING", "CLAIMED", "SENDING", "ACCEPTED", "RETRY", "FAILED", "UNKNOWN"]
+EMAIL_STATES = ("PENDING", "CLAIMED", "SENDING", "ACCEPTED", "RETRY", "FAILED", "UNKNOWN")
+EMAIL_FIELDS = (
+    "notification_id", "event_id", "lead_id", "notification_type", "status", "attempts",
+    "created_at", "accepted_at", "next_attempt_at", "message_id",
+)
+EMAIL_ERRORS = {
+    "ATTEMPT_LIMIT_REACHED": "Attempt limit reached",
+    "SUBMISSION_LEASE_EXPIRED": "Submission lease expired; verify the outcome manually",
+    "INVALID_NOTIFICATION": "Invalid notification",
+    "SMTP_INVALID_REPLY": "Invalid SMTP reply",
+    "SMTP_TLS_ERROR": "SMTP TLS verification or setup failed",
+    "SMTP_AUTH_ERROR": "SMTP authentication failed",
+    "SMTP_TEMPORARY_REJECTION": "Temporary SMTP rejection",
+    "SMTP_PERMANENT_REJECTION": "Permanent SMTP rejection",
+    "SMTP_UNEXPECTED_REPLY": "Unexpected SMTP reply",
+    "SMTP_OUTCOME_UNKNOWN": "SMTP outcome uncertain; verify manually",
+    "SMTP_CONNECTION_ERROR": "SMTP connection failed",
+}
+
+
+def email_enabled():
+    return os.getenv("EMAIL_NOTIFICATIONS_ENABLED") == "1"
+
+
+def email_overview_query(engine):
+    latency = func.extract("epoch", Email.accepted_at - Email.created_at)
+    query = select(Email.status, func.count(), func.avg(latency)).group_by(Email.status)
+    with Session(engine) as session:
+        groups = {status: (count, average) for status, count, average in session.execute(query)}
+    counts = {status: groups.get(status, (0, None))[0] for status in EMAIL_STATES}
+    accepted, average = groups.get("ACCEPTED", (0, None))
+    terminal = accepted + counts["FAILED"]
+    return {
+        "email_automation_enabled": email_enabled(),
+        "total": sum(counts.values()),
+        "status_counts": counts,
+        "smtp_acceptance_rate": accepted / terminal if terminal else None,
+        "average_notification_latency_seconds": float(average) if average is not None else None,
+    }
+
+
+def email_query():
+    return select(*(getattr(Email, field) for field in EMAIL_FIELDS), Email.last_error,
+                  FollowUpTaskRecord.task_id).outerjoin(
+        FollowUpTaskRecord, and_(
+            FollowUpTaskRecord.event_id == Email.event_id,
+            FollowUpTaskRecord.lead_id == Email.lead_id,
+            FollowUpTaskRecord.property_id == Email.property_id,
+            FollowUpTaskRecord.task_type == "FOLLOW_UP",
+        ),
+    )
+
+
+def email_view(row):
+    result = {field: row[field] for field in (*EMAIL_FIELDS, "task_id")}
+    # Accept only the generated sandbox Message-ID format, even for corrupt stored rows.
+    event_id = row["event_id"]
+    if (not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", event_id)
+            or result["message_id"] != f"<lead-confirmed.{event_id}@example.test>"):
+        result["message_id"] = None
+    result["error_summary"] = EMAIL_ERRORS.get(row["last_error"], "Email delivery error") if row["last_error"] else None
+    return result
+
+
+def email_page(engine, status, limit, offset):
+    query = email_query()
+    if status is not None:
+        query = query.where(Email.status == status)
+    query = query.order_by(Email.created_at.desc(), Email.notification_id).limit(limit).offset(offset)
+    with Session(engine) as session:
+        return [email_view(row) for row in session.execute(query).mappings()]
+
+
+def email_for_event(engine, event_id):
+    with Session(engine) as session:
+        event = session.scalar(select(OutboxEventRecord.event_id).where(
+            OutboxEventRecord.event_id == event_id, OutboxEventRecord.event_type == "LeadCreated",
+        ))
+        if event is None:
+            raise HTTPException(404, "Event not found")
+        row = session.execute(email_query().where(
+            Email.event_id == event_id, Email.notification_type == "STAFF_ENQUIRY",
+        )).mappings().one_or_none()
+        return {"email_automation_enabled": email_enabled(),
+                "notification": email_view(row) if row is not None else None}
+
+
+@router.get("/email-notifications/overview")
+def email_overview(engine: Engine, user: Identity, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return database_call(email_overview_query, engine)
+
+
+@router.get("/email-notifications")
+def email_notifications(engine: Engine, user: Identity, response: Response, status: EmailStatus | None = None,
+                        limit: Limit = 25, offset: Offset = 0):
+    response.headers["Cache-Control"] = "no-store"
+    return database_call(email_page, engine, status, limit, offset)
+
+
+@router.get("/events/{event_id}/email-notification")
+def event_email_notification(event_id: str, engine: Engine, user: Identity, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return database_call(email_for_event, engine, event_id)

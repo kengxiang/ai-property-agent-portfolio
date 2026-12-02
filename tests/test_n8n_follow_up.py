@@ -79,7 +79,8 @@ def n8n(database):
         docker("network", "connect", "--alias", "property-db", network, pg_container)
         cleanups.append(("network", "disconnect", network, pg_container))
         docker("volume", "create", volume)
-        cleanups.append(("volume", "rm", volume))
+        if os.getenv("PRESERVE_TEST_VOLUMES") != "1":
+            cleanups.append(("volume", "rm", volume))
         docker(
             "run", "-d", "--name", name, "--network", network,
             "-p", "127.0.0.1::5678", "-v", f"{volume}:/home/node/.n8n",

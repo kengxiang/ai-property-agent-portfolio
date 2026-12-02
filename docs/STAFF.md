@@ -31,3 +31,5 @@ In **Automation**, inspect the attempt count, property, related lead, valid task
 - **Overall Event Delivery Rate** is DELIVERED divided by (DELIVERED + FAILED), expressed as a percentage. Events still queued, sending or retrying are excluded. A zero denominator displays N/A. Historical events contribute to the rate, which has no time-window interpretation.
 
 Monitoring is read-only. The service retains the same staff authentication and excludes raw payloads, authentication data and stack traces from monitoring responses.
+
+For the Email Notifications section, see the [email metrics and status guide](EMAIL_DEMO.md#p6-05-staff-monitoring).
